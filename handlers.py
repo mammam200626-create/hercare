@@ -60,7 +60,7 @@ async def show(update, text, markup=None):
 async def gate(update, ctx):
     """Runs before every handler. Only her private chat gets through."""
     chat, user = update.effective_chat, update.effective_user
-    if not chat or not user or chat.type != "private":
+    if not chat or not user or user.is_bot or chat.type != "private":
         raise ApplicationHandlerStop
     command = (update.message.text or "") if update.message else ""
     if (config.ADMIN_ID and user.id == config.ADMIN_ID
