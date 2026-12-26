@@ -34,7 +34,7 @@ async def setup(app):
     app.bot_data["saved"] = app.bot_data["db"].c.total_changes
     app.bot_data["started"] = datetime.now(h.IST)
     log.info("HerCare is running")
-    await scheduler.tell_owner(app.bot, "\U0001F7E2 HerCare server started: " + state)
+    await scheduler.tell_owner(app.bot, "\U0001F7E2 Shunu server started: " + state)
 
 
 async def on_error(update, ctx):

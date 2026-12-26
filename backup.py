@@ -13,7 +13,7 @@ import web
 
 log = logging.getLogger(__name__)
 FILE = "hercare-backup.db"
-CAPTION = ("\U0001F512 HerCare's private backup. Please keep this pinned, so your "
+CAPTION = ("\U0001F512 Shunu's private backup. Please keep this pinned, so your "
            "settings are safe if the server restarts.")
 
 

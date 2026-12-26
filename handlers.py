@@ -14,7 +14,8 @@ from logic import (estimate, nice_date, parse_date, parse_int, parse_time,
                    validate_period)
 from scheduler import skip_current, tell_owner
 
-HOME = "HerCare ❤️\n\nHello, Mammam! 🌷\nLet's take care of you today.\n\nMade with love by your Shunu."
+HOME = ("Hello, Mammam! \U0001F337\nLet's take care of you today.\n\n"
+        "- tomar Shunu \u2764\ufe0f")
 CONSENT = (
     "🌸 Before you start\n\n"
     "This tracker is optional. The bot never sends these dates to anyone else or "
@@ -102,7 +103,7 @@ async def status(update, ctx):
     minutes = int((datetime.now(IST) - ctx.bot_data["started"]).total_seconds() // 60)
     tick = ctx.bot_data.get("last_tick")
     await update.effective_chat.send_message(
-        "\u2705 HerCare is running\n\n"
+        "\u2705 Shunu is running\n\n"
         f"Running for: {minutes // 60}h {minutes % 60}m\n"
         f"Last schedule check: {tick.strftime('%I:%M:%S %p') if tick else 'not yet'}\n"
         f"Someone registered: {'yes' if ctx.bot_data['db'].user() else 'no'}")
