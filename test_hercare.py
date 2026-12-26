@@ -1,0 +1,144 @@
+import asyncio
+from datetime import date, datetime, timedelta
+from zoneinfo import ZoneInfo
+
+import pytest
+
+import config
+import messages
+from db import DB, utc_iso
+from handlers import save_date
+from logic import (Period, due_slots, estimate, parse_date, parse_int, parse_time,
+                   progress_text, validate_period)
+
+IST = ZoneInfo("Asia/Kolkata")
+TODAY = date(2026, 12, 26)
+
+
+@pytest.fixture
+def db(tmp_path):
+    d = DB(str(tmp_path / "t.db"))
+    d.register(1, "Test")
+    yield d
+    d.c.close()
+
+
+def at(h, m):
+    return datetime(2026, 12, 26, h, m, 5, tzinfo=IST)
+
+
+def cats(db, now):
+    return {c for c, _ in due_slots(db.settings(1), now)}
+
+
+def test_parsing():
+    assert parse_time("11:11 PM") == "23:11"
+    assert parse_time("25:00") is None
+    assert parse_date("31-02-2026", TODAY) is None
+    assert parse_int("300 ml", 1, 3000) == 300
+    assert parse_int("-5", 1, 3000) is None
+
+
+def test_schedule(db):
+    assert cats(db, at(8, 0)) == {"morning"}
+    assert cats(db, at(11, 11)) == {"water", "wish_am"}
+    assert cats(db, at(23, 11)) == {"wish_pm"}
+    assert cats(db, at(21, 0)) == {"water"}
+    assert cats(db, at(10, 0)) == set()
+    assert cats(db, at(8, 40)) == set()  # too late, so not sent
+
+
+def test_pause_and_disable(db):
+    db.set(1, "water_paused_until", utc_iso(at(14, 0)))
+    assert "water" not in cats(db, at(13, 0))
+    assert "water" in cats(db, at(15, 0))
+    db.set(1, "water_enabled", 0)
+    assert "water" not in cats(db, at(15, 0))
+
+
+def test_no_duplicates_after_restart(tmp_path):
+    path = str(tmp_path / "r.db")
+    a = DB(path)
+    a.register(1, "Test")
+    assert a.claim(1, "morning:2026-12-26")
+    a.c.close()
+    b = DB(path)
+    assert not b.claim(1, "morning:2026-12-26")
+    assert b.settings(1)["water_goal"] == 2000
+    b.c.close()
+
+
+def test_water_and_daily_reset(db):
+    now = datetime.now(IST)
+    db.add_water(1, 250)
+    db.add_water(1, 500)
+    assert db.water_today(1, now) == 750
+    assert db.water_today(1, now + timedelta(days=1)) == 0
+    db.undo_water(1, now)
+    assert db.water_today(1, now) == 250
+    assert "50%" in progress_text(1000, 2000)
+
+
+def test_period_validation():
+    old = [Period(1, date(2026, 12, 1), date(2026, 12, 5))]
+    assert validate_period(old, date(2026, 12, 1), None, TODAY)
+    assert validate_period(old, date(2026, 12, 27), None, TODAY)
+    assert validate_period([], date(2026, 12, 5), date(2026, 12, 1), TODAY)
+    assert validate_period(old, date(2026, 12, 26), None, TODAY) is None
+
+
+def test_estimate():
+    ps = [Period(1, date(2026, 11, 1), date(2026, 11, 5)),
+          Period(2, date(2026, 11, 29), date(2026, 12, 3))]
+    e = estimate(ps)
+    assert (e["cycle"], e["duration"], e["next"]) == (28, 5, date(2026, 12, 27))
+    assert estimate([])["next"] is None
+
+
+def test_period_record_edit_delete(db):
+    assert save_date(db, 1, "start", 0, date(2026, 12, 20), TODAY)[0]
+    p = db.periods(1)[0]
+    assert save_date(db, 1, "eend", p.id, date(2026, 12, 24), TODAY)[0]
+    assert save_date(db, 1, "estart", p.id, date(2026, 12, 19), TODAY)[0]
+    assert db.periods(1)[0].start == date(2026, 12, 19)
+    assert db.periods(999) == []  # another account sees nothing
+    db.delete_period(1, p.id)
+    assert db.periods(1) == []
+
+
+def test_one_user_and_full_delete(db):
+    assert not db.register(2, "Stranger")
+    db.add_water(1, 250)
+    db.add_period(1, date(2026, 12, 20))
+    db.delete_user(1)
+    for table in ("users", "settings", "water_logs", "period_logs"):
+        assert db.c.execute(f"SELECT COUNT(*) FROM {table}").fetchone()[0] == 0
+
+
+def test_similarity():
+    assert messages.too_similar("Mammam, jol khao!", ["mammam jol khao"])
+    assert not messages.too_similar("Make a wish tonight", ["Drink some water"])
+
+
+def test_fallback_when_ai_fails(db, monkeypatch):
+    async def broken(*args):
+        raise messages.httpx.ConnectError("down")
+    monkeypatch.setattr(config, "GEMINI_API_KEY", "x")
+    monkeypatch.setattr(messages, "_ask_gemini", broken)
+    seen = []
+    for _ in range(5):
+        text = asyncio.run(messages.generate(db, 1, "morning"))
+        assert text.startswith("Good morning lokkhi ❤️")
+        seen.append(text)
+        db.add_message(1, "morning", text)
+    assert len(set(seen)) == 5
+
+def test_backup_and_restore(db, tmp_path):
+    import backup
+    db.set(1, "morning_time", "07:30")
+    db.add_period(1, date(2026, 12, 20))
+    fresh = DB(str(tmp_path / "fresh.db"))
+    backup.load(fresh, db.c.serialize())
+    assert fresh.settings(1)["morning_time"] == "07:30"
+    assert len(fresh.periods(1)) == 1
+    fresh.c.close()
