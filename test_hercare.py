@@ -140,3 +140,33 @@ def test_backup_and_restore(db, tmp_path):
     assert fresh.settings(1)["morning_time"] == "07:30"
     assert len(fresh.periods(1)) == 1
     fresh.c.close()
+
+
+def test_next_messages(db):
+    from logic import next_messages
+    found = next_messages(db.settings(1), at(21, 30), 3)
+    assert [c for _, c in found] == ["wish_pm", "morning", "water"]
+
+
+def test_suggested_period_needs_her_yes(db):
+    from types import SimpleNamespace as NS
+
+    import handlers
+
+    async def edit(text, reply_markup=None):
+        pass
+    update = NS(callback_query=NS(edit_message_text=edit), effective_chat=NS(id=1))
+    ctx = NS(bot_data={"db": db}, user_data={})
+    day = (datetime.now(IST).date() - timedelta(days=2)).isoformat()
+
+    def tap(choice):
+        asyncio.run(handlers.answer_suggestion(
+            update, ctx, ["s", "start", day, choice]))
+    tap("yes")
+    assert db.periods(1) == []  # tracker not turned on yet
+    assert ctx.user_data["suggested"] == ("start", day)
+    db.set(1, "period_consent", 1)
+    tap("no")
+    assert db.periods(1) == []
+    tap("yes")
+    assert db.periods(1)[0].start.isoformat() == day

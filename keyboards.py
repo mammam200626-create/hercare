@@ -95,3 +95,7 @@ def privacy():
 
 def confirm(yes, back):
     return kb([("Yes, delete", yes)], [("No, go back", back)])
+
+
+def suggestion(kind, day):
+    return kb([("Yes, save", f"s:{kind}:{day}:yes"), ("No", f"s:{kind}:{day}:no")])

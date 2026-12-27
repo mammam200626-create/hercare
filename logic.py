@@ -133,3 +133,20 @@ def due_slots(s, now, next_period=None):
         if days_left in (0, 2) and _due(now, _at(now, PERIOD_REMINDER_TIME), "period"):
             due.append(("period", f"period:{day}"))
     return due
+
+
+def next_messages(s, now, count=5):
+    """The next daily messages. Period reminders are left out on purpose."""
+    until = s["water_paused_until"]
+    paused = datetime.fromisoformat(until) if until else None
+    found = []
+    for day in (now, now + timedelta(days=1)):
+        for cat in ("morning", "wish_am", "wish_pm"):
+            if s[f"{cat}_enabled"]:
+                found.append((_at(day, s[f"{cat}_time"]), cat))
+        slot, end = _at(day, s["water_start"]), _at(day, s["water_end"])
+        while s["water_enabled"] and slot <= end:
+            if not paused or slot >= paused:
+                found.append((slot, "water"))
+            slot += timedelta(hours=s["water_interval"])
+    return sorted(f for f in found if f[0] > now)[:count]

@@ -10,7 +10,8 @@ import backup
 import config
 import keyboards as k
 from db import utc_iso
-from logic import (estimate, nice_date, parse_date, parse_int, parse_time,
+from logic import (estimate, next_messages, nice_date, parse_date, parse_int,
+                   parse_time,
                    validate_period)
 from scheduler import skip_current, tell_owner
 
@@ -22,6 +23,8 @@ CONSENT = (
     "to the AI service. But they are stored in a database on a server, and the "
     "person who runs that server could technically open it. A backup may also "
     "be kept as a pinned file in this chat.\n\n"
+    "Shunu can suggest a date for you, but only you can save it, and the bot "
+    "doesn't tell him your answer.\n\n"
     "Only add what you're comfortable with. You can delete it at any time."
 )
 ESTIMATE_NOTE = ("These are only estimates. Please don't use them as "
@@ -58,6 +61,9 @@ async def show(update, text, markup=None):
 
 
 # ---------- access ----------
+OWNER = ("/status", "/log", "/next", "/period_add", "/period_end")
+
+
 async def gate(update, ctx):
     """Runs before every handler. Only her private chat gets through."""
     chat, user = update.effective_chat, update.effective_user
@@ -65,7 +71,7 @@ async def gate(update, ctx):
         raise ApplicationHandlerStop
     command = (update.message.text or "") if update.message else ""
     if (config.ADMIN_ID and user.id == config.ADMIN_ID
-            and command.split("@")[0].strip() in ("/status", "/log")):
+            and (command.split() or [""])[0].split("@")[0].lower() in OWNER):
         return
     registered = ctx.bot_data["db"].user()
     if registered and registered["chat_id"] == user.id:
@@ -120,6 +126,78 @@ async def sent_log(update, ctx):
              f" ({r['category']})\n{r['message_text']}" for r in rows]
     await update.effective_chat.send_message(
         "\U0001F4DC Last messages sent\n\n" + ("\n\n".join(lines) or "Nothing yet."))
+
+
+NAMES = {"morning": "Good morning", "wish_am": "11:11 day wish",
+         "wish_pm": "11:11 night wish", "water": "Water"}
+
+
+async def next_up(update, ctx):
+    if update.effective_user.id != config.ADMIN_ID:
+        return
+    db = ctx.bot_data["db"]
+    user = db.user()
+    if not user:
+        await update.effective_chat.send_message("No one is registered yet.")
+        return
+    s = db.settings(user["chat_id"])
+    found = next_messages(s, datetime.now(ZoneInfo(s["timezone"])))
+    lines = [f"{t.astimezone(IST):%a %d %b, %I:%M %p} - {NAMES[c]}"
+             for t, c in found]
+    await update.effective_chat.send_message(
+        "Next messages\n\n" + ("\n".join(lines) or "All messages are off."))
+
+
+def suggestion_text(kind, day):
+    what = "ended" if kind == "eend" else "started"
+    return (f"\U0001F338 Shunu thinks your period {what} on "
+            f"{nice_date(datetime.fromisoformat(day))}. Save it?")
+
+
+async def suggest_period(update, ctx):
+    """The owner can only suggest a date. He never sees her answer."""
+    if update.effective_user.id != config.ADMIN_ID:
+        return
+    reply = update.effective_chat.send_message
+    user = ctx.bot_data["db"].user()
+    if not user:
+        await reply("No one is registered yet.")
+        return
+    command = update.message.text.split()[0].split("@")[0].lower()
+    today = datetime.now(IST).date()
+    d = parse_date(ctx.args[0] if ctx.args else "", today)
+    if not d or d > today or d < today - timedelta(days=730):
+        await reply(f"Send a past date like this: {command} {today:%d-%m-%Y}")
+        return
+    kind, day = "eend" if command == "/period_end" else "start", d.isoformat()
+    try:
+        await ctx.bot.send_message(user["chat_id"], suggestion_text(kind, day),
+                                   reply_markup=k.suggestion(kind, day))
+    except TelegramError:
+        await reply("Could not send it. Please try again.")
+        return
+    await reply("Sent to her. Only she can save it, and I won't show her answer.")
+
+
+async def answer_suggestion(update, ctx, part):
+    db, chat, s, now = ctx_info(update, ctx)
+    kind, day, choice = part[1:]
+    if choice == "no":
+        await show(update, "Okay, nothing was saved. \U0001F337")
+        return
+    if not s["period_consent"]:
+        ctx.user_data["suggested"] = (kind, day)
+        await show(update, CONSENT, k.consent())
+        return
+    pid = 0
+    if kind == "eend":
+        p = next((p for p in db.periods(chat) if p.end is None), None)
+        if not p:
+            await show(update, "There's no open period to end.", k.period())
+            return
+        pid = p.id
+    _, msg = save_date(db, chat, kind, pid, parse_date(day, now.date()), now.date())
+    await show(update, msg, k.period())
 
 
 # ---------- screens ----------
@@ -327,7 +405,13 @@ async def on_button(update, ctx):
     # period
     elif data == "p:consent":
         db.set(chat, "period_consent", 1)
-        await period(update, ctx)
+        pending = ctx.user_data.pop("suggested", None)
+        if pending:
+            await show(update, suggestion_text(*pending), k.suggestion(*pending))
+        else:
+            await period(update, ctx)
+    elif part[0] == "s":
+        await answer_suggestion(update, ctx, part)
     elif data == "p:start":
         await ask_date(update, "start")
     elif data == "p:end":
