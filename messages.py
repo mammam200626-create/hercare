@@ -25,14 +25,20 @@ BRIEFS = {
 
 FALLBACKS = {
     "water": [
-        "Mammam, ektu jol kheye nao na. Just a few sips, for me? 💧",
-        "Shona, jol khawar shomoy hoye geche! 💧",
-        "Oi mammam, phone ta rekhe age ek glass jol khao. 😄",
-        "Quick water break, shona. Nijer jotno nao. 💗",
-        "Jol kheyecho? Shotti bolo, mammam. 👀",
-        "One little sip now, one big hug from me later. 💧",
-        "Your water bottle is feeling ignored. Ektu attention dao. 😄",
-        "Ek glass jol, ekta smile. Deal, shona?",
+        "Jol khao mammam, amar jonno. \u2764\ufe0f",
+        "Ek chumuk jol, ekta chumu. Deal? \U0001F618",
+        "Mammam, jol kheye nao. Love you. \u2764\ufe0f",
+        "Amar lokkhi ta jol kheyeche? \U0001F97A",
+        "Jol khao shona, tomake amar shara jibon lagbe. \u2764\ufe0f",
+        "Pashe thakle nije khaiye ditam. Jol khao mammam. \U0001FAC2",
+        "Tomar jotno mane amar shanti. Jol khao, shona. \U0001F497",
+        "Miss you mammam. Ektu jol khao. \u2764\ufe0f",
+        "Ek glass jol, amar naam e. \u2764\ufe0f",
+        "Jol khao shona, tumi amar shob. \U0001F497",
+        "Amar mammam er jonno ek glass bhalobasha. \U0001F4A7\u2764\ufe0f",
+        "Jol khele ekta tight hug pabe. \U0001FAC2",
+        "Tomar kothai bhabchi mammam. Jol kheyecho? \U0001F497",
+        "Shona, ek chumuk jol, shudhu amar jonno. \U0001F618",
     ],
     "morning": [
         "Uthe poro mammam. Breakfast miss korbe na, okay? 🫂",
