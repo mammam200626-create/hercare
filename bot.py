@@ -58,7 +58,7 @@ def main():
     app.add_handler(CommandHandler("start", h.start))
     for name, fn in {"menu": h.home, "cancel": h.home, "water": h.water_settings, "period": h.period,
                      "settings": h.settings, "status": h.status,
-                     "log": h.sent_log, "next": h.next_up,
+                     "log": h.sent_log, "next": h.next_up, "say": h.say,
                      "period_add": h.suggest_period,
                      "period_end": h.suggest_period}.items():
         app.add_handler(CommandHandler(name, fn))

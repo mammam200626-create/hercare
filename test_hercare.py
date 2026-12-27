@@ -170,3 +170,28 @@ def test_suggested_period_needs_her_yes(db):
     assert db.periods(1) == []
     tap("yes")
     assert db.periods(1)[0].start.isoformat() == day
+
+
+def test_typed_message_goes_to_owner(db, monkeypatch):
+    from types import SimpleNamespace as NS
+
+    import handlers
+    monkeypatch.setattr(config, "ADMIN_ID", 99)
+    sent = []
+
+    async def send(chat, text):
+        sent.append((chat, text))
+
+    async def reply(text, reply_markup=None):
+        pass
+
+    def type_text(text):
+        message = NS(text=text, reply_text=reply, reply_to_message=None)
+        update = NS(message=message, callback_query=None,
+                    effective_chat=NS(id=1, send_message=reply))
+        ctx = NS(bot_data={"db": db}, user_data={}, bot=NS(send_message=send))
+        asyncio.run(handlers.on_text(update, ctx))
+    type_text("kheyechi")
+    assert sent == [(99, "\U0001F48C Mammam: kheyechi")]
+    type_text("20-12-2026")  # may be a period date, so never forwarded
+    assert len(sent) == 1

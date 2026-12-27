@@ -16,6 +16,8 @@ from logic import (estimate, next_messages, nice_date, parse_date, parse_int,
 from scheduler import skip_current, tell_owner
 
 HOME = ("Hello, Mammam! \U0001F337\nLet's take care of you today.\n\n"
+        "Anything you type here comes to me. Button taps and dates you add to "
+        "the tracker don't.\n\n"
         "- tomar Shunu \u2764\ufe0f")
 CONSENT = (
     "🌸 Before you start\n\n"
@@ -61,7 +63,7 @@ async def show(update, text, markup=None):
 
 
 # ---------- access ----------
-OWNER = ("/status", "/log", "/next", "/period_add", "/period_end")
+OWNER = ("/status", "/log", "/next", "/period_add", "/period_end", "/say")
 
 
 async def gate(update, ctx):
@@ -389,7 +391,8 @@ async def on_button(update, ctx):
         await show(update, "🔒 Privacy and data\n\nOnly your Telegram account can "
                            "use this bot. The person who runs it can see which "
                            "daily messages were sent, but the bot never shows "
-                           "them your period details.", k.privacy())
+                           "them your period details. Messages you type "
+                           "here are sent to Shunu.", k.privacy())
     elif data == "wipe":
         await show(update, "Delete everything? Your cycle, settings and "
                            "message history will be removed, and all messages will "
@@ -452,11 +455,56 @@ async def on_button(update, ctx):
             await show(update, msg, k.period())
 
 
+# ---------- messages between them ----------
+async def say(update, ctx):
+    if update.effective_user.id != config.ADMIN_ID:
+        return
+    reply = update.effective_chat.send_message
+    user = ctx.bot_data["db"].user()
+    parts = update.message.text.split(maxsplit=1)
+    if not user:
+        await reply("No one is registered yet.")
+    elif len(parts) < 2:
+        await reply("Write it like this: /say love you")
+    else:
+        try:
+            await ctx.bot.send_message(
+                user["chat_id"], f"{parts[1]}\n- tomar {config.MY_NAME}")
+        except TelegramError:
+            await reply("Could not send it. Please try again.")
+            return
+        await reply("Sent to her. \u2764\ufe0f")
+
+
+async def pass_to_owner(update, ctx):
+    """Send what she typed to the owner, and tell her that it was sent."""
+    text = update.message.text
+    # A lone date, time or number may be a tracker answer, so keep it private.
+    if (not config.ADMIN_ID or parse_date(text, datetime.now(IST).date())
+            or parse_time(text) or text.strip().isdigit()):
+        await home(update, ctx)
+        return
+    # Quote only daily messages, never period screens.
+    quoted, about = update.message.reply_to_message, ""
+    if quoted and quoted.text and ctx.bot_data["db"].c.execute(
+            "SELECT 1 FROM message_history WHERE message_text = ?",
+            (quoted.text,)).fetchone():
+        about = f"\n\n(reply to: {quoted.text})"
+    try:
+        await ctx.bot.send_message(
+            config.ADMIN_ID, f"\U0001F48C {config.NICKNAME}: {text}{about}"[:4000])
+    except TelegramError:
+        await update.message.reply_text("I couldn't send that. Please try again.")
+        return
+    await update.message.reply_text("Sent to Shunu \u2764\ufe0f",
+                                    reply_markup=k.kb([k.HOME]))
+
+
 # ---------- typed replies ----------
 async def on_text(update, ctx):
     waiting = ctx.user_data.get("await")
     if not waiting:
-        await home(update, ctx)
+        await pass_to_owner(update, ctx)
         return
     db, chat, s, now = ctx_info(update, ctx)
     text = update.message.text
