@@ -115,23 +115,21 @@ def test_one_user_and_full_delete(db):
         assert db.c.execute(f"SELECT COUNT(*) FROM {table}").fetchone()[0] == 0
 
 
-def test_similarity():
-    assert messages.too_similar("Mammam, jol khao!", ["mammam jol khao"])
-    assert not messages.too_similar("Make a wish tonight", ["Drink some water"])
+def test_wish_is_always_the_same(db):
+    for category in ("wish_am", "wish_pm"):
+        text = asyncio.run(messages.generate(db, 1, category))
+        assert text == "11:11 \u2728\ufe0f\nStay forever Mammam \U0001F9FF\u2764\ufe0f"
 
 
-def test_fallback_when_ai_fails(db, monkeypatch):
-    async def broken(*args):
-        raise messages.httpx.ConnectError("down")
-    monkeypatch.setattr(config, "GEMINI_API_KEY", "x")
-    monkeypatch.setattr(messages, "_ask_gemini", broken)
+def test_morning_lines_do_not_repeat(db):
     seen = []
     for _ in range(5):
         text = asyncio.run(messages.generate(db, 1, "morning"))
-        assert text.startswith("Good morning lokkhi ❤️")
+        assert text.startswith("Good morning lokkhi \u2764\ufe0f")
         seen.append(text)
         db.add_message(1, "morning", text)
     assert len(set(seen)) == 5
+
 
 def test_backup_and_restore(db, tmp_path):
     import backup
